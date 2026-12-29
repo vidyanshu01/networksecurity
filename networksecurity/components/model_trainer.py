@@ -103,7 +103,12 @@ class ModelTrainer:
                 mlflow.log_metric(key="precision", value=precision_score)
                 mlflow.log_metric(key="recall_score", value=recall_score)
                 try:
-                    mlflow.sklearn.log_model(best_model, "model", input_example=X_train[:1])
+                    mlflow.sklearn.log_model(
+                        best_model,
+                        name="model",
+                        input_example=X_train[:1],
+                        serialization_format="cloudpickle",
+                    )
                 except Exception as model_log_exc:
                     logging.warning(f"MLflow model artifact upload skipped ({model_log_exc}); metrics/params logged.")
         except Exception as exc:
