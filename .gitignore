@@ -2,6 +2,7 @@
 .env
 logs
 artifacts
+sample_data
 prediction_output
 mlruns
 .pytest_cache
