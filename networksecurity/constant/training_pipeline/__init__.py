@@ -1,6 +1,9 @@
 import os,sys
 import numpy as np
 import pandas as pd
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 """
@@ -72,4 +75,4 @@ MODEL_TRAINER_MODEL_FILE_NAME:str="model.pkl"
 MODEL_TRAINER_EXCEPTED_SCORE:float=0.6
 MODEL_TRAINER_OVER_FITTING_UNDER_FITTING_THRESHOLD:float=0.05
 
-TRAINING_BUCKET_NAME="networksecurity-vidyanshu"
+TRAINING_BUCKET_NAME=os.getenv("AWS_S3_BUCKET_NAME", "networksecurity-vidyanshu")

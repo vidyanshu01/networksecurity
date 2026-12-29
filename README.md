@@ -16,8 +16,9 @@ An end-to-end Machine Learning & MLOps system for **real-world phishing URL dete
 - [8. Quick Start Guide](#8-quick-start-guide)
 - [9. API Endpoints Reference](#9-api-endpoints-reference)
 - [10. Testing & Verification](#10-testing--verification)
-- [11. Docker & CI/CD Deployment](#11-docker--cicd-deployment)
-- [12. Author](#12-author)
+- [11. How to Deploy (Cloud & Production)](#11-how-to-deploy-cloud--production)
+- [12. How to Showcase to a Recruiter](#12-how-to-showcase-to-a-recruiter)
+- [13. Author](#13-author)
 
 ---
 
@@ -65,11 +66,36 @@ Without changing the standard 4-stage pipeline architecture or FastAPI workflow,
 
 ## 4. Real-World Dataset & Extracted Features
 
-- **File:** `dataset/phishing_urls.csv` (`19,997` rows × `40` columns)
-- **Columns:** `URL` + `38` numeric features + `Result`
-- **Target Convention:**
-  - `0` = **Legitimate**
-  - `1` = **Phishing**
+### Dataset Summary (`dataset/phishing_urls.csv`)
+
+| Property | Value |
+| :--- | :--- |
+| **Primary Dataset File** | `dataset/phishing_urls.csv` |
+| **Sample Inference File** | `sample_data/sample_urls.csv` (`10` rows × `39` columns, no `Result` column) |
+| **Total Rows & Columns** | `19,997` unique URLs × `40` columns (`URL` + `38` numeric features + `Result`) |
+| **Missing Values** | `0` nulls |
+| **Train / Test Split** | `80% / 20%` stratified split (`15,997` train / `4,000` test) |
+| **Target (`Result`)** | `0` = **Legitimate** (`10,000` rows, `50.01%`) · `1` = **Phishing** (`9,997` rows, `49.99%`) |
+
+### Data Sources & Anti-Bias Curation
+
+The dataset was curated by combining two complementary real-world phishing URL sources and extracting all features through `URLFeatureExtractor`:
+
+1. **UCI PhiUSIIL Phishing URL Dataset (UCI #967):** Provides modern `https://` legitimate root domains and contemporary phishing URLs abusing free-hosting/cloud platforms (`firebaseapp.com`, `web.app`, `000webhostapp.com`, `ipfs.io`, `weeblysite.com`), URL shorteners, and high-risk TLDs.
+2. **`malicious_phish.csv` (ISCX-URL-2016 / PhishTank / OpenPhish):** Provides path-rich and query-rich benign URLs (blogs, documentation, developer platforms, legitimate login/account pages) alongside credential-harvesting phishing URLs.
+
+**Class & Structure Breakdown (`dataset/phishing_urls.csv`):**
+
+| Class (`Result`) | Total Rows | HTTPS (`is_https = 1`) | HTTP (`is_https = 0`) | With URL Path (`path_depth > 0`) | Root Domain Only (`path_depth = 0`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Legitimate (`0`)** | `10,000` | `8,200` | `1,800` | `7,883` | `2,117` |
+| **Phishing (`1`)** | `9,997` | `3,710` | `6,287` | `5,813` | `4,184` |
+
+> **Why this balance matters:** Balancing both classes across `http://` / `https://` and root / deep-path URLs prevents the classifier from falsely flagging normal legitimate pages with paths (such as `https://www.python.org/downloads/` or `https://github.com/fastapi/fastapi`) as phishing.
+
+**Example Records:**
+- **Legitimate (`0`):** `https://medium.com/cuepoint/gettin-kinda-hectic-snap-and-chill-rob-g-s-epic-power-struggle-cc545a1b2fce`
+- **Phishing (`1`):** `http://www.bluebelluk.com/FACEBOOK/1e6370fc990575c97447a0189737488c30ef30b64204a3088a26bc2e6ecf7602/...`, `https://ipfs.io/ipfs/qmyx8rvrjqa3xe8szckxdc7hefpkkcb4a5vk7fxt1ftkk9`
 
 ### 38 Real-Time Features (`URLFeatureExtractor.FEATURE_COLUMNS`)
 
@@ -221,19 +247,20 @@ flowchart LR
    pip install -r requirements.txt
    ```
 
-4. **Configure `.env` (optional for local-only runs):**
-   Create a `.env` file in the project root if using cloud services:
+4. **Configure `.env` (optional for local-only runs, required for cloud integrations):**
+   Create a `.env` file in the project root:
    ```env
    MONGO_DB_URL=mongodb+srv://<username>:<password>@<cluster-url>/?retryWrites=true&w=majority
-   # Optional remote MLflow / DagsHub tracking:
-   # DAGSHUB_USER_TOKEN=<your_dagshub_token>
-   # MLFLOW_TRACKING_URI=https://dagshub.com/<owner>/<repo>.mlflow
-   # Optional AWS S3 sync:
-   # AWS_ACCESS_KEY_ID=<your_key>
-   # AWS_SECRET_ACCESS_KEY=<your_secret>
-   # AWS_REGION=us-east-1
+   DAGSHUB_USER_TOKEN=<your_dagshub_token>
+   MLFLOW_TRACKING_URI=https://dagshub.com/<owner>/<repo>.mlflow
+   AWS_ACCESS_KEY_ID=<your_aws_access_key>
+   AWS_SECRET_ACCESS_KEY=<your_aws_secret_key>
+   AWS_REGION=ap-south-1
+   ECR_REPOSITORY_NAME=network-security
+   # Optional: override default S3 bucket name (defaults to networksecurity-vidyanshu)
+   # AWS_S3_BUCKET_NAME=<your-existing-s3-bucket>
    ```
-   > **Note:** If `.env` is empty or omitted, the pipeline runs fully locally using `dataset/phishing_urls.csv` and local MLflow/model artifacts.
+   > **Note:** If `.env` is empty or omitted, the pipeline runs fully locally using `dataset/phishing_urls.csv` and local `./mlruns` & `final_model/` artifacts. Never commit `.env` to Git (`.env` is listed in `.gitignore`).
 
 ---
 
@@ -295,33 +322,75 @@ Run the automated test suite covering schema consistency, `URLFeatureExtractor` 
 python -m pytest tests/test_pipeline_and_app.py -v
 ```
 
-**Verified Run Results:**
+**Verified Cloud & Test Run Results:**
+- **MongoDB Atlas Ingestion (`upload_dataset_to_mongodb.py` + `DataIngestion`):** Seeded and ingested **19,997 records** from `VIDYANSHU.NetworkData`.
 - **Training Pipeline (`TrainingPipeline().run_pipeline()`):**
   - Selected Best Model: `RandomForestClassifier` (`n_estimators=200`, `criterion='gini'`, `max_features='sqrt'`)
   - Train Metrics: `f1_score = 0.9986`, `precision_score = 0.9995`, `recall_score = 0.9976`
   - Test Metrics: `f1_score = 0.9418`, `precision_score = 0.9529`, `recall_score = 0.9310`
-- **Pytest Suite (`tests/test_pipeline_and_app.py`):** `5 passed in 8.21s`
+  - Logged params & metrics remotely to DagsHub MLflow (`vidyanshu01/networksecurity`).
+- **Live URL Inspection (`/predict-url` with `inspect_live=True`):** Verified `https://github.com/fastapi/fastapi` → `200 OK`, `Legitimate` (`phishing_probability = 0.09`), DNS resolved, valid TLS certificate (`Let's Encrypt`), HTTP `200`.
+- **Pytest Suite (`tests/test_pipeline_and_app.py`):** `5 passed in 24.29s`
 
 ---
 
-## 11. Docker & CI/CD Deployment
+## 11. How to Deploy (Cloud & Production)
 
-### Run Locally with Docker
+### Option A: Quick Public URL for Portfolio (Render / Railway)
+Use this when you want a live HTTPS URL to put on your resume and send to recruiters in ~5 minutes:
+
+1. Push your repository to GitHub (ensure `.env`, `artifacts/`, `logs/`, and `mlruns/` stay gitignored; commit `final_model/` or bake training into build/startup if desired — note `.gitignore` currently ignores `final_model`, so either allow `final_model/*.pkl` in Git for instant startup or trigger `/train` once after deploy).
+2. Create a new **Web Service** on **Render** or **Railway** connected to your GitHub repo (Docker runtime using `Dockerfile`, or Python runtime):
+   - **Start Command (Python runtime):** `uvicorn app:app --host 0.0.0.0 --port $PORT` (or `python app.py` on port `8080`).
+   - **Environment Variables:** Add `MONGO_DB_URL`, `DAGSHUB_USER_TOKEN`, `MLFLOW_TRACKING_URI`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` in the platform dashboard.
+3. Verify deployment by visiting `https://<your-app-url>/health` and `https://<your-app-url>/`.
+
+### Option B: Run Locally with Docker
 ```bash
 docker build -t networksecurity:latest .
-docker run -d -p 8080:8080 --name networksecurity networksecurity:latest
+docker run -d -p 8080:8080 --env-file .env --name networksecurity networksecurity:latest
 ```
+Open `http://localhost:8080`.
 
-### GitHub Actions CI/CD (`.github/workflows/main.yml`)
-Configure the following GitHub Repository Secrets for automated build, ECR push, and self-hosted EC2 deployment on pushes to `main`:
-- `AWS_ACCESS_KEY_ID`
-- `AWS_SECRET_ACCESS_KEY`
-- `AWS_REGION` (e.g., `us-east-1`)
-- `ECR_REPOSITORY_NAME`
+### Option C: Production AWS Deployment (ECR + EC2 + GitHub Actions)
+The repository includes `.github/workflows/main.yml` for automated CI/CD on every push to `main`:
+
+1. **Create AWS Resources:**
+   - **S3 Bucket:** Create `networksecurity-vidyanshu` in `ap-south-1` (or set `AWS_S3_BUCKET_NAME` in `.env` to an existing bucket).
+   - **ECR Repository:** `network-security` in `ap-south-1` (already configured on your AWS account).
+   - **EC2 Instance (Ubuntu):** Open inbound TCP ports `22` (SSH) and `8080` (FastAPI app) in the Security Group, install Docker, and register the instance as a GitHub Actions **self-hosted runner**.
+2. **Configure GitHub Repository Secrets:**
+   - `AWS_ACCESS_KEY_ID`
+   - `AWS_SECRET_ACCESS_KEY`
+   - `AWS_REGION` (`ap-south-1`)
+   - `ECR_REPOSITORY_NAME` (`network-security`)
+   - *(Optional for cloud ingestion/tracking inside container)* `MONGO_DB_URL`, `DAGSHUB_USER_TOKEN`, `MLFLOW_TRACKING_URI`
+3. **Push to `main`:** GitHub Actions runs `pytest`, builds the Docker image, pushes it to `${{ steps.login-ecr.outputs.registry }}/${{ secrets.ECR_REPOSITORY_NAME }}:latest`, and deploys the container on EC2 (`port 8080`).
 
 ---
 
-## 12. Author
+## 12. How to Showcase to a Recruiter
+
+### 1. Live 2-Minute Demo Flow
+1. **Start at the Web UI (`/`):**
+   - Scan a legitimate URL (`https://github.com/fastapi/fastapi`) with **Live DNS/SSL/HTTP inspection** enabled → show the low risk score, valid TLS issuer, resolved IP, and HTTP `200` status.
+   - Scan a phishing pattern (`http://paypal-verify-account.xyz/login.php` or `http://192.168.1.50/apple/signin/verify.html`) → show **Phishing** verdict, high risk probability, and explainable signals (`Brand impersonation`, `IP address host`, `Suspicious TLD`, `Unencrypted HTTP`).
+   - Expand **"View Extracted URL Feature Vector"** to prove there is no black-box magic — 38 real-time features drive the model.
+2. **Show Batch Scoring (`/predict`):**
+   - Upload `sample_data/sample_urls.csv` or any raw `URL` CSV and show the batch results table + exported `prediction_output/predictions.csv`.
+3. **Show MLOps & Engineering Rigor:**
+   - Open **Swagger Docs (`/docs`)** to demonstrate production REST API contracts (`/predict-url`, `/predict`, `/train`, `/health`).
+   - Open your **DagsHub MLflow Experiment** (`https://dagshub.com/vidyanshu01/networksecurity.mlflow`) to show tracked `f1_score`, `precision`, `recall_score`, and hyperparameters.
+   - Point to **MongoDB Atlas** (`VIDYANSHU.NetworkData`) + **KS-test data drift report** (`artifacts/<timestamp>/data_validation/drift_report/report.yaml`) + **pytest suite** (`tests/test_pipeline_and_app.py`).
+
+### 2. Key Talking Points & Resume Bullets
+- **End-to-End MLOps Pipeline:** Designed and deployed a 4-stage ML pipeline (`DataIngestion` → `DataValidation` → `DataTransformation` → `ModelTrainer`) with MongoDB Atlas ingestion, KS-test drift detection, `GridSearchCV` model selection (`0.9418` test F1), DagsHub MLflow experiment tracking, and S3 artifact sync.
+- **Zero Train-Serving Skew:** Replaced static academic `-1/0/1` features with a unified 38-feature real-time `URLFeatureExtractor` and curated a balanced 19,997-URL dataset, combining ML risk scoring with live DNS, TLS certificate, and HTTP redirect inspection.
+- **Production API & Fault Tolerance:** Built a FastAPI + Docker service supporting single-URL JSON scoring, dual-format batch CSV inference, and automatic local fallbacks across cloud dependencies, verified with an automated `pytest` suite.
+
+---
+
+## 13. Author
 
 - **Name:** Vidyanshu Kushawaha
 - **Email:** vidyanshukushawaha@gmail.com

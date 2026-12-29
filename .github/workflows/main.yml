@@ -22,11 +22,23 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v3
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Lint code
         run: echo "Linting repository"
 
       - name: Run unit tests
-        run: echo "Running unit tests"
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+          if [ -f final_model/model.pkl ]; then
+            python -m pytest tests/test_pipeline_and_app.py -v
+          else
+            python -m pytest tests/test_pipeline_and_app.py -v -k "schema or extractor"
+          fi
 
   # -------------------------
   # Build & Push Docker Image
@@ -66,12 +78,12 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
-          tags: 045400793826.dkr.ecr.us-east-1.amazonaws.com/networksecurity:latest
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ secrets.ECR_REPOSITORY_NAME }}:latest
         id: build-image
 
       - name: Set output image
         run: |
-          echo "image=${{ steps.login-ecr.outputs.registry || '045400793826.dkr.ecr.us-east-1.amazonaws.com' }}/${{ secrets.ECR_REPOSITORY_NAME }}:latest" >> $GITHUB_OUTPUT
+          echo "image=${{ steps.login-ecr.outputs.registry }}/${{ secrets.ECR_REPOSITORY_NAME }}:latest" >> $GITHUB_OUTPUT
 
   # -------------------------
   # Continuous Deployment
@@ -104,14 +116,18 @@ jobs:
       #     tags: 045400793826.dkr.ecr.us-east-1.amazonaws.com/networksecurity:latest
 
       - name: Pull latest image
-        run: docker pull 045400793826.dkr.ecr.us-east-1.amazonaws.com/networksecurity:latest
+        run: docker pull ${{ steps.login-ecr.outputs.registry }}/${{ secrets.ECR_REPOSITORY_NAME }}:latest
       - name: Run Docker container
         run: |
+          docker rm -f networksecurity || true
           docker run -d -p 8080:8080 --ipc="host" --name=networksecurity \
             -e "AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}" \
             -e "AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}" \
             -e "AWS_REGION=${{ secrets.AWS_REGION }}" \
-            ${{ steps.login-ecr.outputs.registry || '045400793826.dkr.ecr.us-east-1.amazonaws.com' }}/${{ secrets.ECR_REPOSITORY_NAME }}:latest
+            -e "MONGO_DB_URL=${{ secrets.MONGO_DB_URL }}" \
+            -e "DAGSHUB_USER_TOKEN=${{ secrets.DAGSHUB_USER_TOKEN }}" \
+            -e "MLFLOW_TRACKING_URI=${{ secrets.MLFLOW_TRACKING_URI }}" \
+            ${{ steps.login-ecr.outputs.registry }}/${{ secrets.ECR_REPOSITORY_NAME }}:latest
 
       - name: Clean unused Docker resources
         run: docker system prune -f

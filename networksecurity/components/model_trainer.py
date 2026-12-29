@@ -1,6 +1,11 @@
 import os
 import sys
 import numpy as np
+from urllib.parse import urlparse
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from networksecurity.exception.exception import NetworkSecurityException
 from networksecurity.logging.logger import logging
 
@@ -54,13 +59,30 @@ class ModelTrainer:
             return
 
         tracking_mode = "local"
-        if dagshub is not None and (os.getenv("DAGSHUB_USER_TOKEN") or os.getenv("MLFLOW_TRACKING_URI")):
+        tracking_uri = os.getenv("MLFLOW_TRACKING_URI")
+        dagshub_token = os.getenv("DAGSHUB_USER_TOKEN")
+
+        if tracking_uri or dagshub_token:
             try:
-                if os.getenv("DAGSHUB_USER_TOKEN"):
+                if dagshub_token:
+                    os.environ.setdefault("MLFLOW_TRACKING_PASSWORD", dagshub_token)
+                    if dagshub is not None:
+                        try:
+                            dagshub.auth.add_app_token(dagshub_token)
+                        except Exception:
+                            pass
+                if tracking_uri:
+                    if dagshub is not None and "dagshub.com" in tracking_uri:
+                        parts = [p for p in urlparse(tracking_uri).path.strip("/").split("/") if p]
+                        if len(parts) >= 2:
+                            owner = parts[0]
+                            repo = parts[1].removesuffix(".mlflow")
+                            os.environ.setdefault("MLFLOW_TRACKING_USERNAME", owner)
+                            dagshub.init(repo_owner=owner, repo_name=repo, mlflow=True)
+                    mlflow.set_tracking_uri(tracking_uri)
+                elif dagshub is not None:
                     dagshub.init(repo_owner="vidyanshu01", repo_name="networksecurity", mlflow=True)
                     mlflow.set_tracking_uri("https://dagshub.com/vidyanshu01/networksecurity.mlflow")
-                else:
-                    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI"))
                 tracking_mode = "remote"
             except Exception as exc:
                 logging.warning(f"Remote DagsHub/MLflow unavailable ({exc}); falling back to local ./mlruns.")
@@ -80,7 +102,10 @@ class ModelTrainer:
                 mlflow.log_metric(key="f1_score", value=f1_score)
                 mlflow.log_metric(key="precision", value=precision_score)
                 mlflow.log_metric(key="recall_score", value=recall_score)
-                mlflow.sklearn.log_model(best_model, "model", input_example=X_train[:1])
+                try:
+                    mlflow.sklearn.log_model(best_model, "model", input_example=X_train[:1])
+                except Exception as model_log_exc:
+                    logging.warning(f"MLflow model artifact upload skipped ({model_log_exc}); metrics/params logged.")
         except Exception as exc:
             logging.warning(f"MLflow logging skipped due to error: {exc}")
 
