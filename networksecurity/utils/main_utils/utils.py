@@ -4,9 +4,12 @@ from networksecurity.exception.exception import NetworkSecurityException
 from networksecurity.logging.logger import logging
 import numpy as np
 import pickle
-import dill
+try:
+    import dill
+except ImportError:
+    dill = None
 from sklearn.model_selection import GridSearchCV
-from sklearn.metrics import r2_score
+from sklearn.metrics import f1_score
 
 def read_yaml_file(file_path:str)->dict:
         try:
@@ -43,9 +46,14 @@ def save_numpy_array_data(file_path: str, array: np.array):
 def save_object(file_path: str, obj: object) -> None:
     try:
         logging.info("Entered the save_object method of MainUtils class")
-        os.makedirs(os.path.dirname(file_path), exist_ok=True)
-        with open(file_path, "wb") as file_obj:
+        norm_path = os.path.normpath(file_path)
+        dir_path = os.path.dirname(norm_path)
+        if dir_path:
+            os.makedirs(dir_path, exist_ok=True)
+        tmp_path = f"{norm_path}.tmp"
+        with open(tmp_path, "wb") as file_obj:
             pickle.dump(obj, file_obj)
+        os.replace(tmp_path, norm_path)
         logging.info("Exited the save_object method of MainUtils class")
     except Exception as e:
         raise NetworkSecurityException(e, sys) from e
@@ -80,22 +88,20 @@ def evaluate_models(X_train, y_train,X_test,y_test,models,param):
             model = list(models.values())[i]
             para=param[list(models.keys())[i]]
 
-            gs = GridSearchCV(model,para,cv=3)
+            gs = GridSearchCV(model,para,cv=3,scoring="f1",n_jobs=-1)
             gs.fit(X_train,y_train)
 
             model.set_params(**gs.best_params_)
             model.fit(X_train,y_train)
 
-            #model.fit(X_train, y_train)  # Train model
-
             y_train_pred = model.predict(X_train)
 
             y_test_pred = model.predict(X_test)
 
-            train_model_score = r2_score(y_train, y_train_pred)
+            train_model_score = f1_score(y_train, y_train_pred, zero_division=0)
 
-            test_model_score = r2_score(y_test, y_test_pred)
-            logging.info(f"{model} Model have {train_model_score} train score and {test_model_score} test score \n  best parameter = {gs.best_params_}")
+            test_model_score = f1_score(y_test, y_test_pred, zero_division=0)
+            logging.info(f"{model} Model have {train_model_score} train F1 score and {test_model_score} test F1 score \n  best parameter = {gs.best_params_}")
             report[list(models.keys())[i]] = test_model_score
 
         return report

@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetworkSecurity — Real-World Phishing URL Detector</title>
+    <style>
+        :root {
+            --bg: #0b1220;
+            --surface: #131c2e;
+            --surface-2: #1a253b;
+            --border: #273552;
+            --text: #e6edf7;
+            --muted: #93a4c3;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --safe: #10b981;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            background: radial-gradient(circle at top right, #16223a 0%, var(--bg) 55%);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+        .container {
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 32px 20px 60px;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 28px;
+        }
+        .brand h1 {
+            margin: 0;
+            font-size: 1.55rem;
+            letter-spacing: -0.02em;
+        }
+        .brand p {
+            margin: 4px 0 0;
+            color: var(--muted);
+            font-size: 0.92rem;
+        }
+        .nav-links {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-outline {
+            display: inline-block;
+            padding: 8px 14px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            text-decoration: none;
+            font-size: 0.88rem;
+            background: var(--surface);
+            cursor: pointer;
+        }
+        .btn-outline:hover { border-color: var(--accent); }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 22px;
+            margin-bottom: 20px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+        }
+        .card h2 {
+            margin: 0 0 12px;
+            font-size: 1.15rem;
+        }
+        .input-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        input[type="text"], input[type="url"] {
+            flex: 1;
+            min-width: 240px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            font-size: 0.96rem;
+        }
+        input[type="text"]:focus, input[type="url"]:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+        .btn-primary {
+            padding: 12px 22px;
+            border: none;
+            border-radius: 10px;
+            background: var(--accent);
+            color: #fff;
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+        }
+        .btn-primary:hover { background: var(--accent-hover); }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+        .options-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 12px;
+            font-size: 0.88rem;
+            color: var(--muted);
+        }
+        .samples {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .sample-chip {
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--muted);
+            font-size: 0.78rem;
+            cursor: pointer;
+        }
+        .sample-chip:hover { color: var(--text); border-color: var(--accent); }
+        #resultBox { display: none; margin-top: 20px; }
+        .verdict-banner {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 16px 18px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+        }
+        .verdict-safe {
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+        .verdict-phishing {
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.82rem;
+            text-transform: uppercase;
+        }
+        .badge-safe { background: var(--safe); color: #052e1f; }
+        .badge-danger { background: var(--danger); color: #fff; }
+        .badge-warn { background: var(--warn); color: #2b1900; }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 16px;
+        }
+        .panel {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+        }
+        .panel h3 {
+            margin: 0 0 10px;
+            font-size: 0.95rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        ul.signal-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        ul.signal-list li {
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            font-size: 0.9rem;
+        }
+        ul.signal-list li:last-child { border-bottom: none; }
+        .sev-high { color: #fca5a5; }
+        .sev-medium { color: #fcd34d; }
+        .sev-low { color: #93c5fd; }
+        .sev-safe { color: #6ee7b7; }
+        .kv {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            font-size: 0.88rem;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .kv span:first-child { color: var(--muted); }
+        details summary {
+            cursor: pointer;
+            color: var(--muted);
+            font-size: 0.88rem;
+            margin-top: 12px;
+        }
+        .feat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .feat-item {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 0.8rem;
+            display: flex;
+            justify-content: space-between;
+        }
+        .upload-row {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        input[type="file"] {
+            color: var(--muted);
+            font-size: 0.9rem;
+        }
+        .train-status {
+            margin-top: 10px;
+            font-size: 0.88rem;
+            color: var(--muted);
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div class="brand">
+            <h1>NetworkSecurity URL Threat Detector</h1>
+            <p>Real-time phishing URL classification &amp; batch CSV scoring powered by the ML pipeline</p>
+        </div>
+        <div class="nav-links">
+            <a class="btn-outline" href="/docs">API Docs</a>
+            <button class="btn-outline" id="trainBtn" onclick="triggerTraining()">Retrain Pipeline</button>
+        </div>
+    </header>
+
+    <div class="card">
+        <h2>Scan Any Real-World URL</h2>
+        <form id="urlForm" onsubmit="scanUrl(event)">
+            <div class="input-row">
+                <input id="urlInput" type="text" placeholder="Enter URL (e.g. https://github.com/login or http://paypal-verify.xyz/auth)" required>
+                <button class="btn-primary" id="scanBtn" type="submit">Scan URL</button>
+            </div>
+            <div class="options-row">
+                <label>
+                    <input type="checkbox" id="liveCheck" checked>
+                    Run live DNS, SSL/TLS &amp; HTTP redirect inspection
+                </label>
+                <div class="samples">
+                    <span>Try:</span>
+                    <button type="button" class="sample-chip" onclick="setSample('https://github.com/fastapi/fastapi')">github.com</button>
+                    <button type="button" class="sample-chip" onclick="setSample('http://paypal-verify-account.xyz/login.php')">paypal-verify.xyz</button>
+                    <button type="button" class="sample-chip" onclick="setSample('http://192.168.1.50/apple/signin/verify.html')">IP phishing</button>
+                    <button type="button" class="sample-chip" onclick="setSample('https://service-mitld.firebaseapp.com/')">firebaseapp phish</button>
+                </div>
+            </div>
+        </form>
+
+        <div id="resultBox">
+            <div id="verdictBanner" class="verdict-banner">
+                <div>
+                    <div id="verdictBadge"></div>
+                    <div id="checkedUrl" style="margin-top:6px;font-weight:600;word-break:break-all;"></div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="font-size:0.82rem;color:var(--muted);">Phishing Risk Score</div>
+                    <div id="riskScore" style="font-size:1.7rem;font-weight:700;"></div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="panel">
+                    <h3>Threat Signals</h3>
+                    <ul id="signalList" class="signal-list"></ul>
+                </div>
+                <div class="panel">
+                    <h3>Live Network Intelligence</h3>
+                    <div id="livePanel"></div>
+                </div>
+            </div>
+
+            <details>
+                <summary>View Extracted URL Feature Vector (38 real-time features)</summary>
+                <div id="featureGrid" class="feat-grid"></div>
+            </details>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Batch CSV Prediction</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:0.9rem;">
+            Upload any CSV with a <code>URL</code> / <code>url</code> column or pre-extracted feature columns (such as <code>sample_data/sample_urls.csv</code>).
+        </p>
+        <form action="/predict" method="post" enctype="multipart/form-data">
+            <div class="upload-row">
+                <input type="file" name="file" accept=".csv" required>
+                <button class="btn-primary" type="submit">Predict CSV</button>
+            </div>
+        </form>
+        <div id="trainStatus" class="train-status"></div>
+    </div>
+</div>
+
+<script>
+function setSample(url) {
+    document.getElementById('urlInput').value = url;
+    document.getElementById('urlForm').dispatchEvent(new Event('submit'));
+}
+
+async function scanUrl(e) {
+    e.preventDefault();
+    const url = document.getElementById('urlInput').value.trim();
+    const inspectLive = document.getElementById('liveCheck').checked;
+    const btn = document.getElementById('scanBtn');
+    btn.disabled = true;
+    btn.textContent = 'Scanning...';
+
+    try {
+        const res = await fetch('/predict-url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url, inspect_live: inspectLive })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            alert(data.detail || 'Prediction failed');
+            return;
+        }
+        renderResult(data);
+    } catch (err) {
+        alert('Error scanning URL: ' + err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Scan URL';
+    }
+}
+
+function renderResult(data) {
+    const box = document.getElementById('resultBox');
+    box.style.display = 'block';
+
+    const banner = document.getElementById('verdictBanner');
+    const isPhishing = data.prediction === 1;
+    banner.className = 'verdict-banner ' + (isPhishing ? 'verdict-phishing' : 'verdict-safe');
+
+    document.getElementById('verdictBadge').innerHTML = isPhishing
+        ? `<span class="badge badge-danger">Phishing (${data.risk_level} Risk)</span>`
+        : `<span class="badge badge-safe">Legitimate (${data.risk_level} Risk)</span>`;
+
+    document.getElementById('checkedUrl').textContent = data.normalized_url;
+    document.getElementById('riskScore').textContent = (data.phishing_probability * 100).toFixed(1) + '%';
+
+    const sigList = document.getElementById('signalList');
+    sigList.innerHTML = '';
+    (data.signals || []).forEach(s => {
+        const li = document.createElement('li');
+        li.className = 'sev-' + s.severity;
+        li.textContent = `[${s.severity.toUpperCase()}] ${s.signal}`;
+        sigList.appendChild(li);
+    });
+
+    const livePanel = document.getElementById('livePanel');
+    const live = data.live_inspection;
+    if (!live || !live.checked) {
+        livePanel.innerHTML = '<div style="color:var(--muted);font-size:0.88rem;">Live network inspection disabled.</div>';
+    } else {
+        const rows = [
+            ['DNS Resolved', live.dns_resolved ? `Yes (${live.resolved_ip})` : 'No / Offline'],
+            ['SSL / TLS Valid', live.ssl_valid === null ? 'N/A (HTTP)' : (live.ssl_valid ? 'Valid' : 'Invalid / Failed')],
+            ['SSL Issuer', live.ssl_issuer || '—'],
+            ['HTTP Status', live.http_status !== null ? live.http_status : '—'],
+            ['Cross-Domain Redirect', live.redirected_cross_domain ? `Yes → ${live.final_url}` : 'No'],
+            ['Password Form Found', live.has_password_form ? 'Yes' : 'No'],
+        ];
+        livePanel.innerHTML = rows.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join('');
+        if (live.live_notes && live.live_notes.length) {
+            livePanel.innerHTML += `<div style="margin-top:8px;font-size:0.82rem;color:#fcd34d;">Notes: ${live.live_notes.join(' · ')}</div>`;
+        }
+    }
+
+    const featGrid = document.getElementById('featureGrid');
+    featGrid.innerHTML = '';
+    Object.entries(data.features || {}).forEach(([k, v]) => {
+        const div = document.createElement('div');
+        div.className = 'feat-item';
+        div.innerHTML = `<span style="color:var(--muted);">${k}</span><span>${v}</span>`;
+        featGrid.appendChild(div);
+    });
+}
+
+async function triggerTraining() {
+    const btn = document.getElementById('trainBtn');
+    const status = document.getElementById('trainStatus');
+    btn.disabled = true;
+    btn.textContent = 'Training...';
+    status.textContent = 'Running training pipeline (Data Ingestion -> Validation -> Transformation -> Model Trainer)...';
+    try {
+        const res = await fetch('/train');
+        const text = await res.text();
+        status.textContent = text;
+    } catch (err) {
+        status.textContent = 'Training failed: ' + err.message;
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Retrain Pipeline';
+    }
+}
+</script>
+</body>
+</html>

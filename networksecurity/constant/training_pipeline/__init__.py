@@ -9,8 +9,10 @@ DEFINING common constant variable for traning pipeline
 
 TARGET_COLUMN="Result"
 PIPELINE_NAME:str="NetworkSecurity"
-ARTIFACT_DIR:str="Artifact"
-FILE_NAME:str="phishingData.csv"
+ARTIFACT_DIR:str="artifacts"
+FILE_NAME:str="phishing_urls.csv"
+LOCAL_DATA_FILE_PATH:str=os.path.join("dataset", FILE_NAME)
+PREDICTION_OUTPUT_FILE_PATH:str=os.path.join("prediction_output", "predictions.csv")
 
 TRAIN_FILE_NAME:str="train.csv"
 TEST_FILE_NAME:str="test.csv"

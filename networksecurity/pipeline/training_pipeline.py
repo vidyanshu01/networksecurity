@@ -28,7 +28,7 @@ from networksecurity.constant.training_pipeline import TRAINING_BUCKET_NAME
 from networksecurity.cloud.s3_syncer import S3Sync
 
 
-class TraningPipeline:
+class TrainingPipeline:
         def __init__(self):
                 self.training_pipeline_config=TrainingPipelineConfig()
                 self.s3_sync=S3Sync()
@@ -118,3 +118,7 @@ class TraningPipeline:
                   return model_trainer_artifact
              except Exception as e:
                   raise NetworkSecurityException(e,sys)
+
+
+# Backwards-compatible alias
+TraningPipeline = TrainingPipeline

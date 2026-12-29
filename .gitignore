@@ -1,6 +1,11 @@
 venv
 .env
 logs
-Artifact
+artifacts
 final_model
-Prediction_output
+prediction_output
+mlruns
+.pytest_cache
+__pycache__
+*.pyc
+NetworkSecuritys.egg-info
