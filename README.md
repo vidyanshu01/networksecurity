@@ -1,5 +1,13 @@
 # NetworkSecurity — Real-World Phishing URL Detection System
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-EC2%20%3A8080-10b981?style=for-the-badge)](http://3.108.252.249:8080)
+[![API Docs](https://img.shields.io/badge/API%20Docs-Swagger%20UI-3b82f6?style=for-the-badge)](http://3.108.252.249:8080/docs)
+[![MLflow](https://img.shields.io/badge/MLflow-DagsHub%20Experiments-f59e0b?style=for-the-badge)](https://dagshub.com/vidyanshu01/networksecurity.mlflow/#/experiments/1)
+
+- **Live Threat Scanner UI:** http://3.108.252.249:8080
+- **Interactive Swagger API Docs:** http://3.108.252.249:8080/docs
+- **DagsHub MLflow Experiments:** https://dagshub.com/vidyanshu01/networksecurity.mlflow/#/experiments/1
+
 An end-to-end Machine Learning & MLOps system for **real-world phishing URL detection**, featuring a modular 4-stage training pipeline, automated data validation and drift reporting, real-time lexical/structural URL feature extraction, live DNS/SSL/HTTP threat intelligence checks, batch CSV scoring, and a FastAPI web UI & REST API.
 
 ---
